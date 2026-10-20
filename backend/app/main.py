@@ -495,3 +495,6 @@ app.include_router(calendar_router)
 
 from .field_activity import router as field_activity_router
 app.include_router(field_activity_router)
+
+from .work_planning import router as work_planning_router
+app.include_router(work_planning_router)

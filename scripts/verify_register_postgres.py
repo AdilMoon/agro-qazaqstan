@@ -19,7 +19,7 @@ from app.agronomy_models import CropSeason
 from app.field_register import RegisterFilters, fields, export_fields
 
 
-def verify():
+def verify(extra_tables=(), extra_checks=None):
     if engine.dialect.name != 'postgresql':
         raise RuntimeError('This verification requires PostgreSQL with PostGIS')
     checks = []
@@ -29,7 +29,7 @@ def verify():
             # Connection-private temporary tables require no CREATE DATABASE/SCHEMA grant.
             raw.exec_driver_sql('CREATE TEMPORARY TABLE agro_verify_marker (id integer) ON COMMIT DROP')
             connection = raw.execution_options(schema_translate_map={None: 'pg_temp'})
-            tables = [User.__table__, Workspace.__table__, Layer.__table__, Feature.__table__, CropSeason.__table__]
+            tables = [User.__table__, Workspace.__table__, Layer.__table__, Feature.__table__, CropSeason.__table__, *extra_tables]
             temporary = MetaData()
             for table in tables:
                 clone = table.to_metadata(temporary, schema='pg_temp')
@@ -78,6 +78,8 @@ def verify():
                 assert page(sort='area_desc')['items'][0]['geometry']['type']=='Polygon'
                 assert db.scalar(select(func.ST_SRID(Feature.geometry)).where(Feature.id=='alpha'))==4326
                 checks.append('native PostGIS geometry round trip and SRID')
+                if extra_checks:
+                    checks.extend(extra_checks(db, user))
         finally:
             transaction.rollback()
     # Verify cleanup on a fresh connection, without the schema translation.
