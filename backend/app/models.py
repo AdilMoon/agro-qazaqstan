@@ -14,7 +14,11 @@ class SpatialGeometry(TypeDecorator):
     """Native PostGIS geometry in production; GeoJSON in standalone development."""
     impl = JSON
     cache_ok = True
+    spatial_index = False  # GiST index is managed explicitly by migrate.py.
     def load_dialect_impl(self, dialect):
+        # GeoAlchemy's PostgreSQL DDL hooks also inspect decorators without a dialect.
+        if dialect is None:
+            return Geometry('GEOMETRY', srid=4326, spatial_index=False)
         return dialect.type_descriptor(Geometry('GEOMETRY', srid=4326, spatial_index=False) if dialect.name == 'postgresql' else JSON())
     def process_bind_param(self, value, dialect):
         if value is None: return None
