@@ -400,9 +400,10 @@ def reports(user=Depends(current_user),db:DBSession=Depends(get_db)):
 
 @app.get('/api/reports/{report_id}/download',tags=['Reports'])
 def download_report(report_id:str,user=Depends(current_user),db:DBSession=Depends(get_db)):
-    report=db.get(Report,report_id)
-    if not report or (report.owner_id!=user.id and user.role!='ADM'): raise HTTPException(404,'Report not found')
-    for lid in report.parameters['layer_ids']: get_layer(db,lid,user)
+    from .report_center import report_access, source_ids, file_size
+    report=report_access(db,report_id,user)
+    for lid in source_ids(report): get_layer(db,lid,user)
+    if file_size(report) is None: raise HTTPException(410,'Report file is unavailable. Create a new report.')
     return FileResponse(report.path,filename=f'{report.code}.{report.format}',media_type='application/pdf' if report.format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 @app.get('/api/users',tags=['Administration'])
@@ -498,3 +499,6 @@ app.include_router(field_activity_router)
 
 from .work_planning import router as work_planning_router
 app.include_router(work_planning_router)
+
+from .report_center import router as report_center_router
+app.include_router(report_center_router)

@@ -1,4 +1,4 @@
-param([ValidateSet('register','planning')][string]$Suite = 'register')
+param([ValidateSet('register','planning','reports')][string]$Suite = 'register')
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 if ($PSVersionTable.PSVersion.Major -lt 7) {
@@ -18,7 +18,7 @@ try {
     $env:DATABASE_URL = "postgresql+psycopg://${encodedUser}:${encodedPassword}@$($database.host):$($database.port)/$($database.name)"
     $encodedPassword = $null
     $env:PYTHONUTF8 = '1'
-    $verificationScript = if ($Suite -eq 'planning') { 'verify_planning_postgres.py' } else { 'verify_register_postgres.py' }
+    $verificationScript = if ($Suite -eq 'reports') { 'verify_reports_postgres.py' } elseif ($Suite -eq 'planning') { 'verify_planning_postgres.py' } else { 'verify_register_postgres.py' }
     & $runtime.python (Join-Path $PSScriptRoot $verificationScript)
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL register verification failed.' }
 } finally {
