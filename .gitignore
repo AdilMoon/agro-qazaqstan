@@ -1,0 +1,31 @@
+.env
+.venv/
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+backend/data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+backups/
+*.log
+.local-runtime.json
+.local-logs/
+.local-secrets/
+# Local exports and generated verification artifacts
+*.zip
+*.zip.sha256
+*.dump
+*.dump.sha256
+*.sqlite
+*.sqlite3
+*.db
+.env.*
+!.env.example
+docs/coverage/
+docs/coverage.json
+docs/*test*.xml
+backend/docs-*.xml
+# Generated presentation assets are maintained separately
+documentation/

@@ -1,0 +1,100 @@
+name: agro-qazaqstan
+x-backend-environment: &backend-environment
+  APP_ENV: ${APP_ENV:-development}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8080}
+  SECRET_KEY: ${SECRET_KEY:-local-development-only-change-before-deploying}
+  DATABASE_URL: postgresql+psycopg://agro:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/agro
+  REDIS_URL: redis://redis:6379/0
+  DATA_DIR: /data
+  GEOSERVER_URL: http://geoserver:8080/geoserver
+  GEOSERVER_ADMIN_USER: admin
+  GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:?Set GEOSERVER_ADMIN_PASSWORD in .env}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-noreply@example.com}
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: agro
+      POSTGRES_USER: agro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U agro -d agro"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    build: ./backend
+    environment: *backend-environment
+    command: [python, -m, app.migrate]
+    depends_on:
+      db: {condition: service_healthy}
+    volumes: [data:/data]
+  api:
+    build: ./backend
+    environment: *backend-environment
+    volumes: [data:/data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:8000/api/health]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+  worker:
+    build: ./backend
+    environment: *backend-environment
+    command: [celery, -A, app.jobs:celery_app, worker, --loglevel=info, --concurrency=2]
+    volumes: [data:/data]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+  scheduler:
+    build: ./backend
+    environment: *backend-environment
+    command: [celery, -A, app.jobs:celery_app, beat, --loglevel=info, --schedule=/data/celerybeat-schedule]
+    volumes: [data:/data]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+  geoserver:
+    image: docker.osgeo.org/geoserver:2.28.2
+    environment:
+      GEOSERVER_ADMIN_USER: admin
+      GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:?Set GEOSERVER_ADMIN_PASSWORD in .env}
+      SKIP_DEMO_DATA: 'true'
+    volumes: [geoserver:/opt/geoserver_data]
+    ports: ['127.0.0.1:8081:8080']
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports: ['127.0.0.1:8080:80']
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  postgres:
+  redis:
+  data:
+  geoserver:
