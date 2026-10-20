@@ -1,0 +1,22 @@
+.planning-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;background:#eef3e8;border:1px solid #dce6d2;border-radius:13px;padding:18px 20px;margin:18px 0}
+.planning-toolbar label{display:flex;flex-direction:row;align-items:center;gap:9px;font-size:12px;color:#35583e}
+.planning-toolbar input,.planning-pick input{accent-color:#2e6845;width:17px;height:17px;flex-shrink:0}
+.planning-toolbar .farm-actions{gap:10px}.planning-toolbar .planning-hint{flex-basis:100%;margin:0}
+.planning-count{font-size:12px;color:#35583e}.calendar-task .planning-pick{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:11px;color:#617254}
+.calendar-task.selected-work{background:#f2f6ec;box-shadow:inset 3px 0 #467349;padding-left:12px;padding-right:12px}
+.planning-success{padding:13px 16px;background:#eaf3e7;border:1px solid #d2e4cc;border-radius:9px;color:#2f633b;font-size:13px}
+.dialog.work-reschedule{width:680px;max-width:calc(100vw - 32px);max-height:90vh;overflow:auto;box-sizing:border-box}
+.dialog.work-reschedule form{gap:12px}
+.work-reschedule h2{display:flex;align-items:center;gap:10px;font-size:22px;margin-top:7px}.work-reschedule h3{font-size:14px;margin:22px 0 8px}
+.work-reschedule label{display:flex;flex-direction:column;gap:8px;font-size:12px;color:#4e6548;margin-top:0}
+.work-reschedule input,.work-reschedule textarea{font:inherit;font-size:14px;padding:11px;border:1px solid #d9e3d2;border-radius:8px;background:#f8faf6;box-sizing:border-box;width:100%}
+.work-reschedule textarea{min-height:76px;resize:vertical}
+.planning-hint{font-size:11px;line-height:1.6;color:#73816b;margin:8px 0 14px}
+.reschedule-preview{list-style:none;padding:0;margin:0;max-height:260px;overflow:auto;border:1px solid #e1e7da;border-radius:10px}
+.reschedule-preview li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:15px;border-bottom:1px solid #e5ebdf}
+.reschedule-preview li:last-child{border-bottom:0}.reschedule-preview strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.reschedule-preview small{display:block;color:#7d8975;font-size:10px;margin-top:5px}
+.reschedule-dates{display:flex;align-items:center;gap:9px;font-size:11px;flex-wrap:wrap}.reschedule-dates time:last-child{font-weight:650;color:#2f6c41}
+.planning-atomic{background:#f1f5eb;padding:12px 14px;border-radius:8px;color:#5a6e4c;font-size:12px;line-height:1.6;margin:18px 0}
+.work-reschedule :focus-visible,.planning-toolbar :focus-visible,.planning-pick :focus-visible{outline:2px solid #4b7846;outline-offset:3px}
+@media(max-width:600px){.planning-toolbar{padding:15px}.planning-toolbar .farm-actions{justify-content:flex-start;width:100%}.calendar-task-tags:has(.planning-pick){flex-direction:row;flex-wrap:wrap;align-items:center;width:100%}.work-reschedule{padding:18px}.work-reschedule h2{font-size:19px}}

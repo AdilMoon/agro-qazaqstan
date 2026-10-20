@@ -1,0 +1,26 @@
+import type {Lang} from './i18n';
+const phrases:Record<string,[string,string,string]>={
+  title:['Жұмыстарды ауыстыру','Перенести работы','Reschedule work'],
+  hint:['Жоспарланған жұмыстарды таңдаңыз. Күндер бірдей аралыққа жылжиды.','Выберите запланированные работы. Даты сдвинутся на одинаковое число дней.','Select planned work. All dates shift by the same number of days.'],
+  select:['Жұмысты таңдау','Выбрать работу','Select work'],
+  selectAll:['Осы беттегі жоспарланғандар','Запланированные на этой странице','Planned work on this page'],
+  selected:['Таңдалды','Выбрано','Selected'],
+  clear:['Таңдауды тазарту','Снять выбор','Clear selection'],
+  days:['Күн саны','Количество дней','Day offset'],
+  daysHint:['Кейінге: оң сан. Ертерек: теріс сан. −365 пен 365 аралығы, 0 болмайды.','Позже — положительное число, раньше — отрицательное. От −365 до 365, кроме 0.','Positive moves later; negative moves earlier. Between −365 and 365, excluding 0.'],
+  reason:['Ауыстыру себебі','Причина переноса','Reason for rescheduling'],
+  reasonPlaceholder:['Мысалы, дала жұмыстарының кестесі өзгерді','Например, изменился график полевых работ','For example, fieldwork schedule changed'],
+  preview:['Жаңа күндер','Новые даты','New dates'],
+  invalid:['Күндер аралығын және маусым жылын тексеріңіз.','Проверьте число дней и допустимые даты сезона.','Check the day offset and the season date window.'],
+  window:['Жұмыс күні маусым жылынан бір жылдан артық алшақ болмауы тиіс.','Дата работы должна быть в пределах года сезона ± 1 год.','Work must fall within the season year ± 1 year.'],
+  atomic:['Барлық таңдалған жұмыс бірге сақталады. Қайшылық болса, ешқайсысы өзгермейді.','Все выбранные работы сохраняются вместе. При конфликте ни одна не изменится.','All selected work is saved together. A conflict leaves every item unchanged.'],
+  save:['Ауыстыруды сақтау','Сохранить перенос','Save reschedule'],
+  saving:['Сақталуда…','Сохраняем…','Saving…'],
+  cancel:['Бас тарту','Отмена','Cancel'],
+  conflict:['Деректер өзгерді. Терезені жауып, тізімді жаңартыңыз және жұмыстарды қайта таңдаңыз.','Данные изменились. Закройте окно, обновите список и выберите работы заново.','Data changed. Close this dialog, refresh the list and select the work again.'],
+  forbidden:['Бұл жұмыстарды өзгертуге рұқсат жоқ.','Нет доступа к изменению этих работ.','You cannot edit this work.'],
+  unavailable:['Жұмыстар қолжетімсіз. Тізімді жаңартыңыз.','Работы недоступны. Обновите список.','Work is unavailable. Refresh the list.'],
+  success:['Жұмыстардың күндері жаңартылды','Даты работ обновлены','Work dates updated'],
+  none:['Ауыстыру үшін өңдеуге болатын жоспарланған жұмыстар қажет.','Для переноса нужны доступные для редактирования запланированные работы.','Rescheduling requires editable planned work.'],
+};
+export const planningT=(lang:Lang)=>(key:string)=>phrases[key]?.[lang==='kk'?0:lang==='ru'?1:2]??key;
