@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from .db import Base, engine
 from .models import SchemaVersion, User, Layer, AnalysisResult, JobOutbox
 from .tenancy import ensure_personal
+from . import monitor_models
 from . import agronomy_models  # Register season/work tables before create_all
 
 
@@ -34,7 +35,7 @@ def migrate():
             for job in db.scalars(select(AnalysisResult).where(AnalysisResult.status=='queued')):
                 if not db.get(JobOutbox,job.id): db.add(JobOutbox(job_id=job.id))
             connection.execute(text("UPDATE analysis_results SET heartbeat_at=created_at WHERE status='running' AND heartbeat_at IS NULL"))
-            for version in (1, 2, 3, 4, 5):
+            for version in (1, 2, 3, 4, 5, 6):
                 if not db.get(SchemaVersion, version): db.add(SchemaVersion(version=version))
             db.flush()
 

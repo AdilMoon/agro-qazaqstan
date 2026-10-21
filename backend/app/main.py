@@ -502,3 +502,6 @@ app.include_router(work_planning_router)
 
 from .report_center import router as report_center_router
 app.include_router(report_center_router)
+
+from .monitor_cases import router as monitor_cases_router
+app.include_router(monitor_cases_router)
