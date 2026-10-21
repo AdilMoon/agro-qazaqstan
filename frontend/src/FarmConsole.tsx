@@ -17,10 +17,10 @@ export function FarmDialog({title,close,children}:{title:string;close:()=>void;c
   useEffect(()=>{const el=ref.current;el?.showModal();return()=>el?.close()},[]);
   return <dialog className="dialog farm-dialog" ref={ref} onCancel={close}><div className="dialog-head"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={20}/></button></div>{children}</dialog>
 }
-export default function FarmConsole({user,lang,layers,onAnalysis}:{user:User;lang:Lang;layers:Layer[];onAnalysis:(a:Analysis)=>void}){
+export default function FarmConsole({user,lang,layers,onAnalysis,initialTab='fields'}:{initialTab?:'fields'|'work';user:User;lang:Lang;layers:Layer[];onAnalysis:(a:Analysis)=>void}){
   const t=farmT(lang),locale=lang==='ru'?'ru-RU':lang==='kk'?'kk-KZ':'en-GB';
   const number=(v:unknown,d=1)=>Number(v||0).toLocaleString(locale,{maximumFractionDigits:d});
-  const [year,setYear]=useState(new Date().getFullYear()),[tab,setTab]=useState('fields');
+  const [year,setYear]=useState(new Date().getFullYear()),[tab,setTab]=useState<string>(initialTab);
   const [summary,setSummary]=useState<Summary|null>(null),[selected,setSelected]=useState<FarmField|null>(null);
   const [history,setHistory]=useState<Season[]>([]),[timeline,setTimeline]=useState<Timeline|null>(null),[work,setWork]=useState<PageResult<Work>>({items:[],total:0,offset:0,limit:100});
   const [status,setStatus]=useState(''),[workOffset,setWorkOffset]=useState(0),[tick,setTick]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false);
