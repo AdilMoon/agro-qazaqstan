@@ -505,3 +505,6 @@ app.include_router(report_center_router)
 
 from .monitor_cases import router as monitor_cases_router
 app.include_router(monitor_cases_router)
+
+from .satellites import router as satellites_router
+app.include_router(satellites_router)
