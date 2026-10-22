@@ -56,7 +56,7 @@ def registration_policy():
 
 def can_sign_in(user):
     # Email ownership and permission to use one's own account are separate.
-    return user.active and (user.verified or not user.email_verification_required)
+    return user.deleted_at is None and user.active and (user.verified or not user.email_verification_required)
 
 
 def optional_user(request: Request, db: DBSession = Depends(get_db)):

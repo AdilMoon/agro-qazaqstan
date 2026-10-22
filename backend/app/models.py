@@ -43,6 +43,7 @@ class User(Base):
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     email_verification_required: Mapped[bool] = mapped_column(Boolean, default=True, server_default='true')
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    deleted_at: Mapped[object | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[object] = mapped_column(DateTime, default=now)
 
 class Workspace(Base):

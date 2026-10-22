@@ -431,12 +431,17 @@ def download_report(report_id:str,user=Depends(current_user),db:DBSession=Depend
     return download_file(report.path,filename=f'{report.code}.{report.format}',media_type='application/pdf' if report.format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 @app.get('/api/users',tags=['Administration'])
-def users(user=Depends(roles('ADM')),db:DBSession=Depends(get_db)):
-    return [user_json(u) for u in db.scalars(select(User).order_by(User.created_at.desc()).limit(200))]
+def users(q:str=Query('',max_length=150),offset:int=Query(0,ge=0),limit:int=Query(200,ge=1,le=200),user=Depends(roles('ADM')),db:DBSession=Depends(get_db)):
+    statement=select(User).where(User.deleted_at.is_(None))
+    if q.strip():
+        from sqlalchemy import or_
+        pattern='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+        statement=statement.where(or_(User.name.ilike(pattern,escape='\\'),User.email.ilike(pattern,escape='\\'),User.code.ilike(pattern,escape='\\')))
+    return [user_json(u) for u in db.scalars(statement.order_by(User.created_at.desc(),User.id).offset(offset).limit(limit))]
 
 @app.patch('/api/users/{user_id}',tags=['Administration'])
 def update_user(user_id:str,body:schemas.UserUpdate,user=Depends(roles('ADM')),db:DBSession=Depends(get_db)):
-    target=db.get(User,user_id)
+    target=db.scalar(select(User).where(User.id==user_id,User.deleted_at.is_(None)).with_for_update())
     if not target: raise HTTPException(404,'User not found')
     if target.id==user.id: raise HTTPException(400,'You cannot change your own administrator role or active status')
     # User code is immutable even after a role change.
@@ -532,3 +537,6 @@ app.include_router(monitor_cases_router)
 
 from .satellites import router as satellites_router
 app.include_router(satellites_router)
+
+from .user_moderation import router as user_moderation_router
+app.include_router(user_moderation_router)
