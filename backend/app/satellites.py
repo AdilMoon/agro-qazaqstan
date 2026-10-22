@@ -12,12 +12,12 @@ from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Path as PathParameter
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, text
 from shapely.geometry import box, shape
 from . import config
-from .auth import roles, rate_limit
+from .auth import roles, rate_limit, optional_user
 from .db import get_db
 from .models import Layer, RasterDataset
 from .services import code, dated, audit, public_layer, get_layer
@@ -26,6 +26,8 @@ from .tenancy import require_editor
 router = APIRouter(prefix='/api/satellites', tags=['Satellite imagery'])
 ENDPOINT = 'https://earth-search.aws.element84.com/v1'
 COLLECTION = 'sentinel-2-c1-l2a'
+SCENE_PATTERN = r'^S2[A-C]_T[0-9]{2}[A-Z]{3}_[0-9]{8}T[0-9]{6}_L2A$'
+ASSET_HOST = 'e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com'
 BANDS = {'blue': 1, 'green': 2, 'red': 3, 'nir': 4}
 IMPORT_VERSION = 'sentinel-c1-reflectance-scl-v2-20m'
 slots = threading.BoundedSemaphore(2)
@@ -69,7 +71,7 @@ class Search(Area):
 
 
 class Import(Area):
-    item_id: str = Field(pattern=r'^S2[A-C]_T[0-9]{2}[A-Z]{3}_[0-9]{8}T[0-9]{6}_L2A$', max_length=80)
+    item_id: str = Field(pattern=SCENE_PATTERN, max_length=80)
     region: str = Field(default='Қазақстан', min_length=2, max_length=100)
 
 
@@ -96,6 +98,53 @@ def asset_url(asset):
         or not re.fullmatch(r'/sentinel-2-c1-l2a/[A-Za-z0-9/_-]+\.tif', parsed.path)):
         raise HTTPException(502, 'Unsupported satellite asset location')
     return url
+
+
+def thumbnail_url(item, scene_id):
+    if item.get('id') != scene_id or item.get('collection') != COLLECTION:
+        raise HTTPException(502, 'Mismatched satellite scene')
+    asset = item.get('assets', {}).get('thumbnail', {})
+    url = asset.get('href')
+    if not isinstance(url, str): raise HTTPException(404, 'Scene preview unavailable')
+    parsed = urlsplit(url)
+    # Never fetch user-supplied URLs or follow redirects, even from catalog metadata.
+    if (parsed.scheme != 'https' or parsed.netloc != ASSET_HOST or parsed.query or parsed.fragment
+        or '..' in parsed.path or not re.fullmatch(
+            r'/sentinel-2-c1-l2a/[A-Za-z0-9/_-]+/' + re.escape(scene_id) + r'/L2A_PVI\.jpg', parsed.path)):
+        raise HTTPException(502, 'Unsupported satellite preview location')
+    return url
+
+
+def fetch_thumbnail(url):
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with httpx.Client(timeout=httpx.Timeout(20, connect=5), follow_redirects=False) as client:
+            with client.stream('GET', url) as response:
+                if response.status_code == 404: raise HTTPException(404, 'Scene preview unavailable')
+                response.raise_for_status()
+                data = bytearray()
+                for chunk in response.iter_bytes(chunk_size=65536):
+                    data.extend(chunk)
+                    if len(data) > 2_000_000: raise HTTPException(502, 'Satellite preview too large')
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != 'JPEG' or image.width * image.height > 4_000_000:
+                raise HTTPException(502, 'Unsupported satellite preview image')
+            image.thumbnail((1024, 1024))
+            output = io.BytesIO()
+            image.convert('RGB').save(output, format='JPEG', quality=85)
+            return output.getvalue()
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, 'Satellite preview unavailable; retry later') from exc
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(502, 'Invalid satellite preview image') from exc
+
+
+@router.get('/scenes/{scene_id}/preview.jpg')
+def scene_preview(scene_id: str = PathParameter(pattern=SCENE_PATTERN, max_length=80), user=Depends(reader)):
+    rate_limit('satellite-preview:' + user.id, 60, 60)
+    item = provider_json('/collections/' + COLLECTION + '/items/' + scene_id)
+    data = fetch_thumbnail(thumbnail_url(item, scene_id))
+    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, no-store'})
 
 
 def normalize_item(item):
@@ -251,15 +300,15 @@ def import_scene(body: Import, user=Depends(reader), db=Depends(get_db)):
 
 
 @router.get('/layers/{layer_id}/preview.png')
-def preview(layer_id: str, user=Depends(reader), db=Depends(get_db)):
+def preview(layer_id: str, user=Depends(optional_user), db=Depends(get_db)):
     layer = get_layer(db,layer_id,user)
     if not layer.metadata_json.get('satellite_import_key'): raise HTTPException(404, 'Satellite preview not found')
     raster = db.scalar(select(RasterDataset).where(RasterDataset.layer_id==layer_id))
-    import rasterio
+    if not raster: raise HTTPException(404, 'Satellite preview not found')
     from PIL import Image
     from .storage import open_raster
     with open_raster(raster.path) as source:
-        ratio = min(1,640/max(source.width,source.height))
+        ratio = min(1,1024/max(source.width,source.height))
         values = source.read([3,2,1],out_shape=(3,max(1,round(source.height*ratio)),max(1,round(source.width*ratio))),masked=True)
     rgb = (np.clip(values.filled(0).transpose(1,2,0)/.3,0,1)**(1/1.4)*255).astype('uint8')
     alpha = np.where(np.ma.getmaskarray(values).any(axis=0),0,255).astype('uint8')

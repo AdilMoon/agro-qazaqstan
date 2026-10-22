@@ -23,6 +23,11 @@ async function request(path:string,options:RequestInit={}){
   return response;
 }
 export async function api<T>(path:string,options:RequestInit={}):Promise<T>{return (await request(path,options)).json()}
+export async function apiBlob(path:string,signal:AbortSignal):Promise<Blob>{
+  const response=await request(path,{signal});
+  if(!response.headers.get('Content-Type')?.startsWith('image/'))throw new Error('Expected an image');
+  return response.blob();
+}
 export const post=<T,>(path:string,body:unknown)=>api<T>(path,{method:'POST',body:JSON.stringify(body)});
 export async function download(path:string){
   const response=await request(path);const blob=await response.blob();
