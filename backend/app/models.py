@@ -41,6 +41,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(3), default='FRM')
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    email_verification_required: Mapped[bool] = mapped_column(Boolean, default=True, server_default='true')
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[object] = mapped_column(DateTime, default=now)
 

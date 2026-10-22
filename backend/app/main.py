@@ -21,6 +21,7 @@ from .geo import validate_geojson, read_shapefile, inspect_raster
 from .jobs import dispatch
 from .reports import build_report
 from .storage import save_file, delete_file, download_file, open_raster
+from .auth import registration_policy, can_sign_in
 
 logger=logging.getLogger('agro')
 logger.setLevel(logging.INFO)
@@ -88,19 +89,29 @@ def health(db:DBSession=Depends(get_db)):
         'limits':{'upload_bytes':config.MAX_UPLOAD,'cloud_file_bytes':config.CLOUD_STORAGE_BYTES if config.SERVERLESS else None}}
 
 @app.post('/api/auth/register',status_code=201,tags=['Authentication'])
-def register(body:schemas.Register,request:Request,db:DBSession=Depends(get_db)):
+def register(body:schemas.Register,request:Request,response:Response,db:DBSession=Depends(get_db)):
     rate_limit(f'register:{request.client.host}',5,300)
+    if not registration_policy()['registration']:
+        raise HTTPException(503,'Registration is currently unavailable')
     email=body.email.lower()
+    if email.endswith('@agro.example'):
+        raise HTTPException(422,'Demo accounts are available only in local development')
     if db.scalar(select(User).where(User.email==email)): raise HTTPException(409,'Email already registered')
-    user=User(code=code(db,'USR-FRM'),name=body.name,email=email,password_hash=hash_password(body.password),role='FRM')
+    if config.SERVERLESS: rate_limit('register:global',100,86400)
+    verification_required=config.REGISTRATION_MODE=='email'
+    user=User(code=code(db,'USR-FRM'),name=body.name,email=email,password_hash=hash_password(body.password),role='FRM',email_verification_required=verification_required)
     db.add(user); db.flush()
+    if not verification_required:
+        csrf=create_session(db,user,response)
+        audit(db,user,'auth.register',user.code,verification_required=False); db.commit()
+        return {'status':'signed_in','user':user_json(user),'csrf':csrf}
     token=secrets.token_urlsafe(40)
     db.add(Verification(token_hash=digest(token),user_id=user.id,expires_at=now()+timedelta(hours=24)))
     try: send_verification(user,token)
     except Exception:
         db.rollback(); logger.exception('Verification delivery failed'); raise HTTPException(503,'Email delivery unavailable; please retry later')
     audit(db,user,'auth.register',user.code); db.commit()
-    return {'message':'Verification email sent. Local development mail is saved in backend/data/outbox.'}
+    return {'status':'verification_required','message':'Verification email sent.'}
 
 @app.post('/api/auth/verify',tags=['Authentication'])
 def verify(body:schemas.Verify,request:Request,db:DBSession=Depends(get_db)):
@@ -120,13 +131,13 @@ def login(body:schemas.Login,request:Request,response:Response,db:DBSession=Depe
     valid=check_password(body.password,user.password_hash if user else fallback)
     if not user or not valid or not user.active:
         audit(db,None,'auth.login_failed'); db.commit(); raise HTTPException(401,'Invalid email or password')
-    if not user.verified: raise HTTPException(403,'Verify your email first')
+    if not can_sign_in(user): raise HTTPException(403,'Verify your email first')
     csrf=create_session(db,user,response); audit(db,user,'auth.login',user.code); db.commit()
     return {'user':user_json(user),'csrf':csrf}
 
 @app.get('/api/auth/me',tags=['Authentication'])
 def me(request:Request,user=Depends(optional_user)):
-    return {'user':user_json(user) if user else None,'csrf':request.state.session.csrf if user else None,'demo':config.DEMO,'runtime':{'cloud':config.SERVERLESS,'upload_mb':config.MAX_UPLOAD//(1024*1024),'registration':not config.PRODUCTION or bool(__import__('os').getenv('SMTP_HOST'))}}
+    return {'user':user_json(user) if user else None,'csrf':request.state.session.csrf if user else None,'demo':config.DEMO,'runtime':{'cloud':config.SERVERLESS,'upload_mb':config.MAX_UPLOAD//(1024*1024),**registration_policy()}}
 
 @app.post('/api/auth/logout',tags=['Authentication'])
 def logout(request:Request,response:Response,user=Depends(current_user),db:DBSession=Depends(get_db)):

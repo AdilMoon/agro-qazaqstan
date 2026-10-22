@@ -48,13 +48,24 @@ def rate_limit(key, limit=10, window=60):
             if len(q) >= limit: raise HTTPException(429, 'Too many requests; try again later', headers={'Retry-After':str(window)})
             q.append(current)
 
+def registration_policy():
+    from . import config
+    enabled = config.REGISTRATION_MODE == 'open' or (config.REGISTRATION_MODE == 'email' and (not config.PRODUCTION or bool(os.getenv('SMTP_HOST'))))
+    return {'registration': enabled, 'registration_mode': config.REGISTRATION_MODE}
+
+
+def can_sign_in(user):
+    # Email ownership and permission to use one's own account are separate.
+    return user.active and (user.verified or not user.email_verification_required)
+
+
 def optional_user(request: Request, db: DBSession = Depends(get_db)):
     token = request.cookies.get('agro_session')
     if not token: return None
     session = db.get(Session, digest(token))
     if not session or session.expires_at < now(): return None
     user = db.get(User, session.user_id)
-    if not user or not user.active or not user.verified: return None
+    if not user or not can_sign_in(user): return None
     from .tenancy import set_context
     set_context(db, user, request.headers.get('X-Workspace-ID'))
     request.state.session = session
@@ -83,7 +94,7 @@ def create_session(db, user, response):
     response.set_cookie('agro_session', token, httponly=True, secure=PRODUCTION, samesite='lax', max_age=43200, path='/')
     return csrf
 
-def user_json(user): return dict(id=user.id, code=user.code, name=user.name, email=user.email, role=user.role, active=user.active, workspace_id=getattr(user,'workspace_id',None), workspace_role=getattr(user,'workspace_role',None))
+def user_json(user): return dict(id=user.id, code=user.code, name=user.name, email=user.email, email_verified=user.verified, role=user.role, active=user.active, workspace_id=getattr(user,'workspace_id',None), workspace_role=getattr(user,'workspace_role',None))
 
 def send_verification(user, token):
     url = f'{ORIGIN}/?verify={token}'

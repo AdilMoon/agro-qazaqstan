@@ -17,7 +17,7 @@ def migrate():
             connection.execute(text('SELECT pg_advisory_xact_lock(842611)'))
             connection.execute(text('CREATE EXTENSION IF NOT EXISTS postgis'))
         Base.metadata.create_all(connection)
-        additions = {'analysis_results': {'heartbeat_at': 'TIMESTAMP'}, 'layers': {
+        additions = {'users': {'email_verification_required': 'BOOLEAN NOT NULL DEFAULT TRUE'}, 'analysis_results': {'heartbeat_at': 'TIMESTAMP'}, 'layers': {
             'workspace_id': 'VARCHAR(36) REFERENCES workspaces(id)',
             'revision': 'INTEGER NOT NULL DEFAULT 1'}}
         for table, definitions in additions.items():
@@ -36,7 +36,7 @@ def migrate():
             for job in db.scalars(select(AnalysisResult).where(AnalysisResult.status=='queued')):
                 if not db.get(JobOutbox,job.id): db.add(JobOutbox(job_id=job.id))
             connection.execute(text("UPDATE analysis_results SET heartbeat_at=created_at WHERE status='running' AND heartbeat_at IS NULL"))
-            for version in (1, 2, 3, 4, 5, 6, 7):
+            for version in (1, 2, 3, 4, 5, 6, 7, 8):
                 if not db.get(SchemaVersion, version): db.add(SchemaVersion(version=version))
             db.flush()
 

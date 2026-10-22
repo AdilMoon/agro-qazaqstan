@@ -13,6 +13,9 @@ SECRET = os.getenv('SECRET_KEY', 'local-development-only-change-before-deploying
 ORIGIN = os.getenv('APP_ORIGIN', 'http://127.0.0.1:5173')
 REDIS_URL = os.getenv('REDIS_URL', '')
 GEOSERVER_URL = os.getenv('GEOSERVER_URL', '')
+REGISTRATION_MODE = os.getenv('REGISTRATION_MODE', 'email')
+if REGISTRATION_MODE not in ('email', 'open', 'disabled'):
+    raise RuntimeError('REGISTRATION_MODE must be email, open or disabled')
 MAX_UPLOAD = (4 if SERVERLESS else 50) * 1024 * 1024
 CLOUD_STORAGE_BYTES = 100 * 1024 * 1024
 if SERVERLESS and (not PRODUCTION or not DATABASE_URL.startswith('postgresql') or REDIS_URL):

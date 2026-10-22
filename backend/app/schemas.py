@@ -9,8 +9,18 @@ class Login(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=72)
 
+    @field_validator('email', mode='before')
+    @classmethod
+    def normalize_email(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
 class Register(Login):
     name: str = Field(min_length=2, max_length=120)
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def trim_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
     @field_validator('password')
     @classmethod
     def strong_password(cls, value):
