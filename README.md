@@ -2,6 +2,15 @@
 
 Версия проекта 1.5 по предоставленному ТЗ: React/TypeScript + MapLibre, FastAPI, SQLAlchemy, PostgreSQL/PostGIS, Redis/Celery и интеграция GeoServer. Интерфейс — казахский, русский и английский.
 
+## Облачная учебная версия
+
+Сайт: https://agro-qazaqstan.vercel.app · исходники: https://github.com/AdilMoon/agro-qazaqstan (закрытый репозиторий).
+
+Vercel Hobby запускает интерфейс и API; Neon Free хранит PostgreSQL 17/PostGIS.
+Облачный режим ограничен файлами до 4 МиБ и небольшими спутниковыми участками.
+Подключение GitHub к Vercel настроено: push в main запускает публикацию.
+Настройки, лимиты, обновления и работа с паролями описаны в [docs/VERCEL.md](docs/VERCEL.md).
+
 ## Последнее улучшение: реальные спутниковые данные
 
 В «Карта и данные → Спутниковые снимки» подключён бесплатный Earth Search:

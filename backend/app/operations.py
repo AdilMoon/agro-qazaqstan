@@ -30,7 +30,7 @@ def ready(db=Depends(get_db)):
             checks['broker']='ok'
         except Exception:
             checks['broker']='unavailable'
-    else: checks['broker']='local'
+    else: checks['broker']='request-scoped' if config.SERVERLESS else 'local'
     healthy='unavailable' not in checks.values()
     return JSONResponse({'status':'ready' if healthy else 'not_ready','checks':checks},status_code=200 if healthy else 503)
 

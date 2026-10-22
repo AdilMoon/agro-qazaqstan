@@ -1,5 +1,6 @@
 """Durable database job state; Celery/Redis in deployment, thread executor locally."""
 import logging
+import time
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -8,7 +9,8 @@ import numpy as np
 import rasterio
 from rasterio.shutil import copy as raster_copy
 from sqlalchemy import select, update, delete
-from .config import DATA, REDIS_URL
+from .config import DATA, REDIS_URL, SERVERLESS
+from .storage import open_raster, save_file
 from .db import SessionLocal, now
 from .models import AnalysisResult, RasterDataset, Anomaly, Layer, JobOutbox
 from .services import code, dated, audit
@@ -20,6 +22,7 @@ executor = ThreadPoolExecutor(max_workers=2)
 class JobCancelled(Exception): pass
 
 def run_analysis(job_id):
+    started = time.monotonic()
     with SessionLocal() as db:
         # A compare-and-swap prevents duplicate Celery deliveries from processing concurrently.
         claim=db.execute(update(AnalysisResult).where(AnalysisResult.id==job_id, AnalysisResult.status=='queued').values(status='running',progress=5,heartbeat_at=now()))
@@ -38,7 +41,9 @@ def run_analysis(job_id):
             total=total_sq=0.0
             minimum,maximum=float('inf'),float('-inf')
             classes={'low':0,'moderate':0,'healthy':0}
-            with rasterio.open(raster.path) as source:
+            with open_raster(raster.path) as source:
+                if SERVERLESS and source.width*source.height > 2_000_000:
+                    raise ValueError('Free cloud analysis is limited to two million pixels')
                 aoi=None
                 if job.parameters.get('aoi'):
                     from rasterio.warp import transform_geom
@@ -48,6 +53,8 @@ def run_analysis(job_id):
                 with rasterio.open(work_path,'w',**profile) as destination:
                     windows=list(destination.block_windows(1))
                     for i,(_,window) in enumerate(windows):
+                        if SERVERLESS and time.monotonic()-started > 200:
+                            raise TimeoutError('Free cloud processing deadline exceeded')
                         bands={key:source.read(band,window=window,masked=True).astype('float32').filled(np.nan)*raster.scale for key,band in raster.bands.items()}
                         result=spectral_index(job.index_name,bands)
                         if aoi:
@@ -77,7 +84,8 @@ def run_analysis(job_id):
                 'pixel_rule':'all_touched' if job.parameters.get('all_touched') else 'pixel_center',
                 'algorithm_version':'spectral-v1',
                 'acquired_at':raster.acquired_at, 'demo':db.get(Layer,job.layer_id).demo}
-            finished=db.execute(update(AnalysisResult).where(AnalysisResult.id==job_id,AnalysisResult.status=='running').values(statistics=stats,output_path=str(output_path),status='completed',progress=100,completed_at=now()))
+            output_reference=save_file(db,output_path)
+            finished=db.execute(update(AnalysisResult).where(AnalysisResult.id==job_id,AnalysisResult.status=='running').values(statistics=stats,output_path=output_reference,status='completed',progress=100,completed_at=now()))
             if not finished.rowcount: raise JobCancelled()
             baseline=db.get(AnalysisResult,job.parameters.get('baseline_id')) if job.parameters.get('baseline_id') else None
             if baseline:
@@ -86,7 +94,7 @@ def run_analysis(job_id):
                     db.add(Anomaly(code=code(db,dated('ANL-ANO')),analysis_id=job.id,severity='high',message=f'{job.index_name}: mean decreased by {abs(delta):.3f} relative to {baseline.code}'))
             if low/count>0.2:
                 db.add(Anomaly(code=code(db,dated('ANL-ANO')),analysis_id=job.id,severity='medium',message=f'{low/count*100:.1f}% of valid pixels below {job.parameters["low_threshold"]:.2f} ({job.index_name})'))
-            job.statistics=stats; job.output_path=str(output_path); job.status='completed'; job.progress=100; job.completed_at=now()
+            job.statistics=stats; job.output_path=output_reference; job.status='completed'; job.progress=100; job.completed_at=now()
             audit(db,None,'analysis.completed',job.code,valid_pixels=int(count)); db.commit()
         except JobCancelled:
             db.rollback()
@@ -108,7 +116,7 @@ def run_analysis(job_id):
 
 def recover_stale_jobs():
     with SessionLocal() as db:
-        cutoff=now()-timedelta(minutes=35)
+        cutoff=now()-timedelta(minutes=6 if SERVERLESS else 35)
         for job in db.scalars(select(AnalysisResult).where(AnalysisResult.status=='running',AnalysisResult.heartbeat_at<cutoff)):
             changed=db.execute(update(AnalysisResult).where(AnalysisResult.id==job.id,AnalysisResult.status=='running',AnalysisResult.heartbeat_at<cutoff).values(status='failed',error='Worker stopped responding. Run a new analysis.',completed_at=now()))
             if changed.rowcount: audit(db,None,'analysis.worker_lost',job.code)
@@ -127,5 +135,6 @@ if REDIS_URL:
 else: celery_app=None
 
 def dispatch(job_id):
-    if REDIS_URL: analyze_task.delay(job_id)
+    if SERVERLESS: run_analysis(job_id)
+    elif REDIS_URL: analyze_task.delay(job_id)
     else: executor.submit(run_analysis,job_id)

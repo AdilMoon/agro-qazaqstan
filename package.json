@@ -1,0 +1,10 @@
+{
+  "name": "agro-qazaqstan-deployment",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node prepare-vercel.mjs && npm --prefix frontend run build",
+    "test": "npm --prefix frontend test"
+  },
+  "engines": { "node": "22.x" }
+}

@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+maplibregl.setWorkerUrl(workerUrl);
 import type {Map as GLMap,GeoJSONSource} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {Search,Layers,LocateFixed,Ruler,SquareDashed,Trash2,X,ChevronDown,MapPin,Maximize2} from 'lucide-react';

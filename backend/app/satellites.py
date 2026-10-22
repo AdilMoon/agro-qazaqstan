@@ -206,7 +206,8 @@ def save_import(db, user, body, item, path, info, key):
         owner_id=user.id,workspace_id=user.workspace_id,kind='RST',access='INT',region=body.region,demo=False,
         description='Real Sentinel-2 L2A reflectance crop; SCL cloud/shadow/snow mask; 20 m grid.',metadata_json=metadata)
     db.add(layer); db.flush()
-    db.add(RasterDataset(layer_id=layer.id,path=str(path),bands=BANDS,bounds=info['bounds'],crs=info['crs'],scale=1,acquired_at=acquired))
+    from .storage import save_file
+    db.add(RasterDataset(layer_id=layer.id,path=save_file(db,path),bands=BANDS,bounds=info['bounds'],crs=info['crs'],scale=1,acquired_at=acquired))
     audit(db,user,'satellite.imported',layer.code,workspace_id=user.workspace_id,scene_id=body.item_id,clear_percent=info['clear_percent'])
     db.flush()
     return layer
@@ -256,7 +257,8 @@ def preview(layer_id: str, user=Depends(reader), db=Depends(get_db)):
     raster = db.scalar(select(RasterDataset).where(RasterDataset.layer_id==layer_id))
     import rasterio
     from PIL import Image
-    with rasterio.open(raster.path) as source:
+    from .storage import open_raster
+    with open_raster(raster.path) as source:
         ratio = min(1,640/max(source.width,source.height))
         values = source.read([3,2,1],out_shape=(3,max(1,round(source.height*ratio)),max(1,round(source.width*ratio))),masked=True)
     rgb = (np.clip(values.filled(0).transpose(1,2,0)/.3,0,1)**(1/1.4)*255).astype('uint8')

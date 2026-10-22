@@ -75,7 +75,9 @@ def inspect_raster(path, bands, scale):
     try:
         with rasterio.open(path) as src:
             if src.driver != 'GTiff' or not src.crs: raise ValueError('Georeferenced GeoTIFF is required')
-            if src.width*src.height > 100_000_000: raise ValueError('Raster exceeds 100 million pixels')
+            from .config import SERVERLESS
+            maximum = 2_000_000 if SERVERLESS else 100_000_000
+            if src.width*src.height > maximum: raise ValueError(f'Raster exceeds {maximum} pixels')
             if not bands or any(not isinstance(v,int) or v<1 or v>src.count for v in bands.values()): raise ValueError('Band mapping exceeds raster band count')
             if any(k not in ('blue','green','red','nir') for k in bands): raise ValueError('Unknown spectral band')
             if not 0 < scale <= 1: raise ValueError('Reflectance scale must be in (0,1]')

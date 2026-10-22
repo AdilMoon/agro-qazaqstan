@@ -51,7 +51,7 @@ def build_report(db,report,layers):
         from reportlab.lib.pagesizes import A4, landscape
         from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfbase.ttfonts import TTFont
-        font_candidates=[os.getenv('PDF_FONT',''),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','C:/Windows/Fonts/arial.ttf']
+        font_candidates=[os.getenv('PDF_FONT',''),str(Path(__file__).resolve().parents[1]/'fonts'/'NotoSans.ttf'),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','C:/Windows/Fonts/arial.ttf']
         font_path=next((f for f in font_candidates if f and Path(f).exists()),None)
         if not font_path: raise RuntimeError('Configure PDF_FONT with a Unicode TrueType font')
         pdfmetrics.registerFont(TTFont('AgroUnicode',font_path))

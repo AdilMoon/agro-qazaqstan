@@ -1,0 +1,16 @@
+# Vercel's Python builder requires a self-contained dependency manifest.
+fastapi==0.142.2
+SQLAlchemy==2.1.1
+psycopg[binary]==3.3.6
+GeoAlchemy2==0.20.0
+numpy==2.5.3
+rasterio==1.5.2
+shapely==2.1.2
+pyproj==3.8.0
+bcrypt==5.0.0
+python-multipart==0.0.32
+httpx==0.28.1
+openpyxl==3.1.5
+reportlab==5.0.1
+pyshp==3.1.6
+email-validator==2.3.0

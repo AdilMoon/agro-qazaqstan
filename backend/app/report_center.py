@@ -27,11 +27,8 @@ def source_ids(report):
 
 
 def file_size(report):
-    try:
-        path = Path(report.path)
-        return path.stat().st_size if path.is_file() else None
-    except OSError:
-        return None
+    from .storage import size_of
+    return size_of(report.path)
 
 
 def serialize_reports(db, user, reports, detail=False):

@@ -13,6 +13,7 @@ backups/
 .local-runtime.json
 .local-logs/
 .local-secrets/
+.vercel/
 # Local exports and generated verification artifacts
 *.zip
 *.zip.sha256
@@ -29,3 +30,4 @@ docs/*test*.xml
 backend/docs-*.xml
 # Generated presentation assets are maintained separately
 documentation/
+backend/native/

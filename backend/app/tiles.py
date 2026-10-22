@@ -22,7 +22,8 @@ def result_tile(job_id:str,z:int,x:int,y:int,user=Depends(optional_user),db=Depe
     span=2*half/(2**z)
     west=-half+x*span; north=half-y*span
     transform=from_bounds(west,north-span,west+span,north,256,256)
-    with rasterio.open(job.output_path) as source:
+    from .storage import open_raster
+    with open_raster(job.output_path) as source:
         with WarpedVRT(source,crs='EPSG:3857',transform=transform,width=256,height=256,
                        nodata=-9999,resampling=Resampling.bilinear) as vrt:
             values=vrt.read(1,masked=True)

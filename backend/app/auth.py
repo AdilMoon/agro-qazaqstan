@@ -26,6 +26,10 @@ _lock = threading.Lock()
 _redis = None
 def rate_limit(key, limit=10, window=60):
     global _redis
+    from .config import SERVERLESS
+    if SERVERLESS:
+        from .cloud_limits import database_rate_limit
+        return database_rate_limit(key, limit, window)
     if REDIS_URL:
         import redis
         if _redis is None: _redis = redis.Redis.from_url(REDIS_URL, socket_timeout=3)

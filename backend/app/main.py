@@ -20,6 +20,7 @@ from .services import code, dated, audit, allowed_levels, visible_layers, get_la
 from .geo import validate_geojson, read_shapefile, inspect_raster
 from .jobs import dispatch
 from .reports import build_report
+from .storage import save_file, delete_file, download_file, open_raster
 
 logger=logging.getLogger('agro')
 logger.setLevel(logging.INFO)
@@ -36,19 +37,19 @@ async def lifespan(app):
     if config.DEMO:
         from .seed import seed
         seed()
-    if not config.REDIS_URL:
+    if not config.REDIS_URL and not config.SERVERLESS:
         # Local process restarts cannot leave jobs permanently running.
         with SessionLocal() as db:
             for job in db.scalars(select(AnalysisResult).where(AnalysisResult.status=='running')):
                 job.status='failed'; job.error='Local worker restarted. Retry this analysis.'; job.completed_at=now()
             db.commit()
-    if not config.REDIS_URL:
+    if not config.REDIS_URL and not config.SERVERLESS:
         from .queueing import start_local_dispatcher
         stopped, thread = start_local_dispatcher()
     try:
         yield
     finally:
-        if not config.REDIS_URL:
+        if not config.REDIS_URL and not config.SERVERLESS:
             stopped.set(); thread.join(timeout=5)
 
 app=FastAPI(title='Agro Qazaqstan API',version='1.5.0',description='Agricultural Web-GIS • EPSG:4326 • RBAC • COG processing',lifespan=lifespan,
@@ -83,7 +84,8 @@ async def integrity_error(request,exc):
 def health(db:DBSession=Depends(get_db)):
     db.execute(text('SELECT 1'))
     return {'status':'ok','database':'postgresql/postgis' if engine.dialect.name=='postgresql' else 'sqlite (local development)',
-        'queue':'celery/redis' if config.REDIS_URL else 'local executor','demo':config.DEMO}
+        'queue':'request-scoped' if config.SERVERLESS else 'celery/redis' if config.REDIS_URL else 'local executor','demo':config.DEMO,
+        'limits':{'upload_bytes':config.MAX_UPLOAD,'cloud_file_bytes':config.CLOUD_STORAGE_BYTES if config.SERVERLESS else None}}
 
 @app.post('/api/auth/register',status_code=201,tags=['Authentication'])
 def register(body:schemas.Register,request:Request,db:DBSession=Depends(get_db)):
@@ -124,7 +126,7 @@ def login(body:schemas.Login,request:Request,response:Response,db:DBSession=Depe
 
 @app.get('/api/auth/me',tags=['Authentication'])
 def me(request:Request,user=Depends(optional_user)):
-    return {'user':user_json(user) if user else None,'csrf':request.state.session.csrf if user else None,'demo':config.DEMO}
+    return {'user':user_json(user) if user else None,'csrf':request.state.session.csrf if user else None,'demo':config.DEMO,'runtime':{'cloud':config.SERVERLESS,'upload_mb':config.MAX_UPLOAD//(1024*1024),'registration':not config.PRODUCTION or bool(__import__('os').getenv('SMTP_HOST'))}}
 
 @app.post('/api/auth/logout',tags=['Authentication'])
 def logout(request:Request,response:Response,user=Depends(current_user),db:DBSession=Depends(get_db)):
@@ -176,7 +178,7 @@ async def upload_layer(file:UploadFile=File(...),name:str=Form(...,min_length=2,
     require_editor(user)
     if access not in allowed_levels(user): raise HTTPException(403,'Cannot assign this confidentiality level')
     content=await file.read(config.MAX_UPLOAD+1)
-    if len(content)>config.MAX_UPLOAD: raise HTTPException(413,'Maximum file size is 50 MB')
+    if len(content)>config.MAX_UPLOAD: raise HTTPException(413,f'Maximum file size is {config.MAX_UPLOAD//(1024*1024)} MB')
     suffix=Path(file.filename or '').suffix.lower()
     if suffix in ('.json','.geojson','.zip'):
         try: document=read_shapefile(content) if suffix=='.zip' else json.loads(content)
@@ -192,7 +194,7 @@ async def upload_layer(file:UploadFile=File(...),name:str=Form(...,min_length=2,
         layer=Layer(code=code(db,dated('LYR-RST')),name=name,owner_id=user.id,workspace_id=user.workspace_id,kind='RST',access=access,description=description,region=region,
             metadata_json={'source':source,'acquired_at':str(acquired_at),'crs':info['crs'],'bounds':info['bounds'],'bands':band_map,'scale':scale,'width':info['width'],'height':info['height'],'metadata_standard':'ISO 19115 core fields'})
         db.add(layer); db.flush()
-        db.add(RasterDataset(layer_id=layer.id,path=str(path),bands=band_map,bounds=info['bounds'],crs=info['crs'],scale=scale,acquired_at=str(acquired_at)))
+        db.add(RasterDataset(layer_id=layer.id,path=save_file(db,path),bands=band_map,bounds=info['bounds'],crs=info['crs'],scale=scale,acquired_at=str(acquired_at)))
         audit(db,user,'raster.uploaded',layer.code); db.commit(); return public_layer(layer)
     except Exception:
         path.unlink(missing_ok=True); raise
@@ -227,8 +229,10 @@ def delete_layer(layer_id:str,user=Depends(current_user),db:DBSession=Depends(ge
         raise HTTPException(409,'This layer has agronomic history; preserve it for traceability')
     raster=db.scalar(select(RasterDataset).where(RasterDataset.layer_id==layer_id))
     path=raster.path if raster else None
-    audit(db,user,'layer.deleted',layer.code); db.delete(layer); db.commit()
-    if path: Path(path).unlink(missing_ok=True)
+    audit(db,user,'layer.deleted',layer.code); db.delete(layer)
+    if path and path.startswith('dbfile:'): delete_file(db,path)
+    db.commit()
+    if path and not path.startswith('dbfile:'): delete_file(db,path)
     return {'ok':True}
 
 @app.get('/api/layers/{layer_id}/features',tags=['Map'])
@@ -250,7 +254,7 @@ def export_layer(layer_id:str,user=Depends(optional_user),db:DBSession=Depends(g
     layer=get_layer(db,layer_id,user)
     if layer.kind=='RST':
         raster=db.scalar(select(RasterDataset).where(RasterDataset.layer_id==layer_id))
-        return FileResponse(raster.path,media_type='image/tiff',filename=f'{layer.code}.tif')
+        return download_file(raster.path,media_type='image/tiff',filename=f'{layer.code}.tif')
     result=features(layer_id,None,user,db)
     return Response(json.dumps(result,ensure_ascii=False),media_type='application/geo+json',headers={'Content-Disposition':f'attachment; filename="{layer.code}.geojson"'})
 
@@ -306,16 +310,23 @@ def analyze(body:schemas.Analyze,request:Request,user=Depends(roles('ADM','ANL')
         return analysis_json(db.get(AnalysisResult,existing.job_id))
     try: dispatch(job.id)
     except Exception: logger.exception('Immediate dispatch failed; durable outbox will retry')
+    if config.SERVERLESS: db.refresh(job)
     return analysis_json(job)
 
 @app.get('/api/analyses',tags=['Analysis'])
 def analyses(layer_id:str='',limit:int=Query(100,ge=1,le=300),user=Depends(optional_user),db:DBSession=Depends(get_db)):
+    if config.SERVERLESS:
+        from .jobs import recover_stale_jobs
+        recover_stale_jobs()
     statement=select(AnalysisResult).join(Layer).where(layer_visibility(user))
     if layer_id: statement=statement.where(AnalysisResult.layer_id==layer_id)
     return [analysis_json(a) for a in db.scalars(statement.order_by(AnalysisResult.created_at.desc()).limit(limit))]
 
 @app.get('/api/analyses/{job_id}',tags=['Analysis'])
 def analysis_detail(job_id:str,user=Depends(optional_user),db:DBSession=Depends(get_db)):
+    if config.SERVERLESS:
+        from .jobs import recover_stale_jobs
+        recover_stale_jobs()
     job=db.get(AnalysisResult,job_id)
     if not job: raise HTTPException(404,'Analysis not found')
     get_layer(db,job.layer_id,user); return analysis_json(job)
@@ -330,7 +341,7 @@ def completed_job(db,job_id,user):
 @app.get('/api/analyses/{job_id}/download',tags=['Analysis'])
 def download_analysis(job_id:str,user=Depends(optional_user),db:DBSession=Depends(get_db)):
     job=completed_job(db,job_id,user)
-    return FileResponse(job.output_path,media_type='image/tiff',filename=f'{job.code}.tif')
+    return download_file(job.output_path,media_type='image/tiff',filename=f'{job.code}.tif')
 
 @app.get('/api/analyses/{job_id}/preview.png',tags=['Map'])
 def preview_analysis(job_id:str,user=Depends(optional_user),db:DBSession=Depends(get_db)):
@@ -340,7 +351,7 @@ def preview_analysis(job_id:str,user=Depends(optional_user),db:DBSession=Depends
     from rasterio.enums import Resampling
     from PIL import Image
     job=completed_job(db,job_id,user)
-    with rasterio.open(job.output_path) as src:
+    with open_raster(job.output_path) as src:
         with WarpedVRT(src,crs='EPSG:3857') as vrt:
             data=vrt.read(1,out_shape=(512,512),masked=True,resampling=Resampling.bilinear)
     normalized=np.clip((data.filled(-1)+1)/2,0,1)
@@ -386,7 +397,8 @@ def dashboard(user=Depends(optional_user),db:DBSession=Depends(get_db)):
 def create_report(body:schemas.ReportCreate,user=Depends(roles('ADM','ANL','FRM')),db:DBSession=Depends(get_db)):
     layers=[get_layer(db,lid,user) for lid in dict.fromkeys(body.layer_ids)]
     report=Report(id=str(uuid4()),code=code(db,dated('RPT')),title=body.title,owner_id=user.id,format=body.format,path='',parameters={'layer_ids':[l.id for l in layers]})
-    try: report.path=build_report(db,report,layers)
+    try: report.path=save_file(db,build_report(db,report,layers))
+    except HTTPException: raise
     except Exception:
         logger.exception('Report generation failed'); raise HTTPException(500,'Report generation failed')
     db.add(report); audit(db,user,'report.created',report.code); db.commit()
@@ -404,7 +416,7 @@ def download_report(report_id:str,user=Depends(current_user),db:DBSession=Depend
     report=report_access(db,report_id,user)
     for lid in source_ids(report): get_layer(db,lid,user)
     if file_size(report) is None: raise HTTPException(410,'Report file is unavailable. Create a new report.')
-    return FileResponse(report.path,filename=f'{report.code}.{report.format}',media_type='application/pdf' if report.format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return download_file(report.path,filename=f'{report.code}.{report.format}',media_type='application/pdf' if report.format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 @app.get('/api/users',tags=['Administration'])
 def users(user=Depends(roles('ADM')),db:DBSession=Depends(get_db)):
