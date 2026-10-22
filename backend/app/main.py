@@ -402,7 +402,8 @@ def dashboard(user=Depends(optional_user),db:DBSession=Depends(get_db)):
     return {'layers':len(layer_ids),'features':count,'area_ha':round(area,1),'ndvi':round(mean,3) if mean is not None else None,
         'anomalies':db.scalar(select(func.count()).select_from(Anomaly).join(AnalysisResult).where(AnalysisResult.layer_id.in_(layer_ids),Anomaly.acknowledged.is_(False))),
         'series':[{'date':j.statistics.get('acquired_at',j.created_at.date().isoformat()),'index':j.index_name,'value':j.statistics.get('mean'),'layer_id':j.layer_id,'demo':j.statistics.get('demo',False),'extent':rasters[j.layer_id].bounds,'scope':'aoi' if j.parameters.get('aoi') else 'full_raster'} for j in jobs],
-        'regions':[{'name':r,'area_ha':round(a,1),'features':c} for r,a,c in regions], 'demo':config.DEMO}
+        'regions':[{'name':r,'area_ha':round(a,1),'features':c} for r,a,c in regions], 'demo':config.DEMO,
+        'has_demo':bool(db.scalar(select(func.count()).select_from(Layer).where(Layer.id.in_(layer_ids),Layer.demo.is_(True))))}
 
 @app.post('/api/reports',status_code=201,tags=['Reports'])
 def create_report(body:schemas.ReportCreate,user=Depends(roles('ADM','ANL','FRM')),db:DBSession=Depends(get_db)):

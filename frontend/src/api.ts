@@ -3,7 +3,7 @@ export type Layer={id:string;code:string;name:string;kind:'VEC'|'RST';access:str
 export type Analysis={id:string;owner_id:string;code:string;layer_id:string;index:string;status:string;progress:number;error?:string;created_at:string;statistics:{mean?:number;min?:number;max?:number;std?:number;valid_pixels?:number;low_percent?:number;histogram?:number[];classes?:Record<string,number>;acquired_at?:string;delta?:number;demo?:boolean}};
 export type Anomaly={id:string;code:string;layer_id:string;layer:string;severity:string;message:string;acknowledged:boolean;created_at:string;demo:boolean};
 export type Report={id:string;code:string;title:string;format:string;created_at:string};
-export type Dashboard={layers:number;features:number;area_ha:number;ndvi:number|null;anomalies:number;demo:boolean;series:{date:string;index:string;value:number;layer_id:string;demo:boolean;extent:number[]}[];regions:{name:string;area_ha:number;features:number}[]};
+export type Dashboard={layers:number;features:number;area_ha:number;ndvi:number|null;anomalies:number;demo:boolean;has_demo?:boolean;series:{date:string;index:string;value:number;layer_id:string;demo:boolean;extent:number[]}[];regions:{name:string;area_ha:number;features:number}[]};
 export class ApiError extends Error {
   readonly status:number;readonly requestId:string|null;
   constructor(message:string,status:number,requestId:string|null){super(message);this.name='ApiError';this.status=status;this.requestId=requestId}

@@ -46,6 +46,17 @@ def create_workspace(body: WorkspaceCreate, user=Depends(current_user), db=Depen
     audit(db, user, 'workspace.created', workspace.id); db.commit()
     return dict(id=workspace.id, name=workspace.name, role='owner')
 
+
+@router.post('/workspaces/example')
+def example_workspace(user=Depends(current_user), db=Depends(get_db)):
+    if user.role == 'GST': raise HTTPException(403, 'Guest cannot create workspaces')
+    from .auth import rate_limit
+    from .sample_data import ensure_example_farm
+    rate_limit('example-farm:'+user.id, 10, 3600)
+    result = ensure_example_farm(db, user)
+    db.commit()
+    return result
+
 @router.get('/workspaces/{workspace_id}/members')
 def members(workspace_id: str, user=Depends(current_user), db=Depends(get_db),
             offset: int=Query(0, ge=0), limit: int=Query(100, ge=1, le=200)):
